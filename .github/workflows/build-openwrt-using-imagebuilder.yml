@@ -1,0 +1,148 @@
+#==========================================================================
+# Description: Build official OpenWrt via ImageBuilder for Amlogic S905X
+#              B860H and package it using ophub/amlogic-s9xxx-openwrt Action.
+#==========================================================================
+
+name: Build OpenWrt using ImageBuilder
+
+on:
+  workflow_dispatch:
+    inputs:
+      releases_branch:
+        description: "Official OpenWrt ImageBuilder release"
+        required: false
+        default: "openwrt:25.12.7"
+        type: choice
+        options:
+          - openwrt:25.12.7
+          - openwrt:24.10.8
+          - openwrt:snapshot
+      openwrt_kernel:
+        description: "Kernel version from ophub/kernel (dual default)"
+        required: false
+        default: "6.12.y_6.18.y"
+        type: choice
+        options:
+          - 6.12.y_6.18.y
+          - 6.1.y_6.12.y
+          - 6.1.y_6.18.y
+          - 6.1.y_6.6.y
+          - 6.18.y
+          - 6.12.y
+          - 6.6.y
+          - 6.1.y
+      auto_kernel:
+        description: "Auto use the latest kernel patch version"
+        required: false
+        default: true
+        type: boolean
+      include_tailscale:
+        description: "Include Tailscale (and LuCI app on 25.12 / snapshot)"
+        required: false
+        default: true
+        type: boolean
+      openwrt_ip:
+        description: "Default LAN IP address"
+        required: false
+        default: "192.168.1.1"
+        type: string
+      openwrt_size:
+        description: "Boot/rootfs size in MiB"
+        required: false
+        default: "384/1536"
+        type: string
+      builder_name:
+        description: "Builder signature"
+        required: false
+        default: "cloudpeople"
+        type: choice
+        options:
+          - cloudpeople
+          - nazz
+          - ophub
+
+env:
+  TZ: Etc/UTC
+  OPENWRT_BOARD: s905x-b860h
+  KERNEL_REPO: ophub/kernel
+  KERNEL_USAGE: stable
+
+concurrency:
+  group: build-imagebuilder-${{ inputs.releases_branch }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    if: ${{ github.event.repository.owner.id == github.event.sender.id }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Initialize build environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          docker rmi -f $(docker images -q) 2>/dev/null || true
+          [[ -n "${AGENT_TOOLSDIRECTORY:-}" ]] && sudo rm -rf "${AGENT_TOOLSDIRECTORY}"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android 2>/dev/null || true
+          sudo swapoff -a || true
+          sudo rm -f /swapfile /mnt/swapfile
+          sudo apt-get -y update
+          sudo apt-get -y purge azure-cli ghc* zulu* llvm* firefox google* dotnet* powershell openjdk* mongodb* moby* || true
+          sudo apt-get -y install $(curl -fsSL https://ophub.org/ubuntu2404-make-openwrt-depends)
+          sudo systemctl daemon-reload
+          sudo apt-get -y autoremove --purge
+          sudo apt-get clean
+          sudo rm -rf ~/{.cargo,.dotnet,.rustup}
+          sudo timedatectl set-timezone "${TZ:-Etc/UTC}"
+          date -u
+
+      - name: Build rootfs with official ImageBuilder
+        id: imagebuilder
+        env:
+          RELEASES_BRANCH: ${{ inputs.releases_branch }}
+          INCLUDE_TAILSCALE: ${{ inputs.include_tailscale }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x config/imagebuilder.sh
+          ./config/imagebuilder.sh "${RELEASES_BRANCH}" "${INCLUDE_TAILSCALE}"
+          echo "build_tag=OpenWrt_b860h_imagebuilder_${RELEASES_BRANCH/:/_}_$(date +%Y.%m)" >> "${GITHUB_ENV}"
+          echo "status=success" >> "${GITHUB_OUTPUT}"
+
+      - name: Package S905X B860H image with ophub
+        if: ${{ steps.imagebuilder.outputs.status == 'success' && !cancelled() }}
+        uses: ophub/amlogic-s9xxx-openwrt@main
+        with:
+          openwrt_path: output/*rootfs.tar.gz
+          openwrt_board: ${{ env.OPENWRT_BOARD }}
+          openwrt_kernel: ${{ inputs.openwrt_kernel }}
+          auto_kernel: ${{ inputs.auto_kernel }}
+          kernel_repo: ${{ env.KERNEL_REPO }}
+          kernel_usage: ${{ env.KERNEL_USAGE }}
+          openwrt_ip: ${{ inputs.openwrt_ip }}
+          openwrt_size: ${{ inputs.openwrt_size }}
+          builder_name: ${{ inputs.builder_name }}
+
+      - name: Upload packaged OpenWrt to Release
+        uses: ophub/upload-to-releases@main
+        if: ${{ env.PACKAGED_STATUS == 'success' && !cancelled() }}
+        with:
+          tag: ${{ env.build_tag }}
+          artifacts: ${{ env.PACKAGED_OUTPUTPATH }}/*
+          allow_updates: true
+          remove_artifacts: false
+          replaces_artifacts: true
+          make_latest: true
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          body: |
+            ### OpenWrt for S905X B860H (ImageBuilder)
+            - ImageBuilder: `${{ inputs.releases_branch }}`
+            - Kernel: `${{ inputs.openwrt_kernel }}` (`${{ env.KERNEL_REPO }}` / `${{ env.KERNEL_USAGE }}`)
+            - Tailscale: `${{ inputs.include_tailscale }}`
+            - Default IP: `${{ inputs.openwrt_ip }}`
+            - Default login: `root` / (empty password, set on first login)
+            - Install to eMMC: LuCI -> `System` -> `Amlogic Service` -> `Install OpenWrt`

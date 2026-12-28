@@ -1,0 +1,233 @@
+#==========================================================================
+# Description: Build official OpenWrt from source for Amlogic S905X B860H
+#              and package it using ophub/amlogic-s9xxx-openwrt Action.
+#==========================================================================
+
+name: Build OpenWrt system image
+
+on:
+  workflow_dispatch:
+    inputs:
+      openwrt_branch:
+        description: "Official OpenWrt branch"
+        required: false
+        default: "main"
+        type: choice
+        options:
+          - main
+          - openwrt-25.12
+          - openwrt-24.10
+      openwrt_kernel:
+        description: "Kernel version from ophub/kernel (dual default)"
+        required: false
+        default: "6.12.y_6.18.y"
+        type: choice
+        options:
+          - 6.12.y_6.18.y
+          - 6.1.y_6.12.y
+          - 6.1.y_6.18.y
+          - 6.1.y_6.6.y
+          - 6.18.y
+          - 6.12.y
+          - 6.6.y
+          - 6.1.y
+      auto_kernel:
+        description: "Auto use the latest kernel patch version"
+        required: false
+        default: true
+        type: boolean
+      include_tailscale:
+        description: "Include Tailscale (and LuCI app on main / 25.12)"
+        required: false
+        default: true
+        type: boolean
+      openwrt_ip:
+        description: "Default LAN IP address"
+        required: false
+        default: "192.168.1.1"
+        type: string
+      openwrt_size:
+        description: "Boot/rootfs size in MiB"
+        required: false
+        default: "384/1536"
+        type: string
+      use_ccache:
+        description: "Use ccache to speed up rebuilds"
+        required: false
+        default: true
+        type: boolean
+      builder_name:
+        description: "Builder signature"
+        required: false
+        default: "cloudpeople"
+        type: choice
+        options:
+          - cloudpeople
+          - nazz
+          - ophub
+
+env:
+  TZ: Etc/UTC
+  OPENWRT_BOARD: s905x-b860h
+  KERNEL_REPO: ophub/kernel
+  KERNEL_USAGE: stable
+  CCACHE_DIR: /builder/openwrt/.ccache
+
+concurrency:
+  group: build-system-image-${{ inputs.openwrt_branch }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    if: ${{ github.event.repository.owner.id == github.event.sender.id }}
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Initialize build environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          docker rmi -f $(docker images -q) 2>/dev/null || true
+          [[ -n "${AGENT_TOOLSDIRECTORY:-}" ]] && sudo rm -rf "${AGENT_TOOLSDIRECTORY}"
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android 2>/dev/null || true
+          sudo swapoff -a || true
+          sudo rm -f /swapfile /mnt/swapfile
+          sudo apt-get -y update
+          sudo apt-get -y purge azure-cli ghc* zulu* llvm* firefox google* dotnet* powershell openjdk* mongodb* moby* || true
+          sudo apt-get -y install $(curl -fsSL https://ophub.org/ubuntu2404-make-openwrt-depends)
+          sudo systemctl daemon-reload
+          sudo apt-get -y autoremove --purge
+          sudo apt-get clean
+          sudo rm -rf ~/{.cargo,.dotnet,.rustup}
+          sudo timedatectl set-timezone "${TZ:-Etc/UTC}"
+          date -u
+
+      - name: Create extended build disk
+        run: |
+          root_avail=$(df --block-size=1G / | tail -1 | awk '{print $4}')
+          root_size=$(( root_avail - 4 ))
+          [[ "${root_size}" -gt 0 ]] || { echo "Insufficient space on /: ${root_avail}G"; exit 1; }
+          sudo truncate -s "${root_size}"G /root.img
+          build_dev=$(sudo losetup --find --show /root.img)
+          sudo mkfs.xfs -f -i sparse=0 -b size=4096 "${build_dev}"
+          sudo mkdir -p /builder
+          sudo mount "${build_dev}" /builder
+          sudo chown -R runner:runner /builder
+          df -Th
+
+      - name: Clone official OpenWrt source
+        working-directory: /builder
+        env:
+          OPENWRT_BRANCH: ${{ inputs.openwrt_branch }}
+        run: |
+          git clone -q --single-branch --depth=1 --branch="${OPENWRT_BRANCH}" https://github.com/openwrt/openwrt openwrt
+          ln -sf /builder/openwrt "${{ github.workspace }}/openwrt"
+          echo "build_tag=OpenWrt_b860h_${OPENWRT_BRANCH}_$(date +%Y.%m)" >> "${GITHUB_ENV}"
+          echo "OPENWRT_BRANCH=${OPENWRT_BRANCH}" >> "${GITHUB_ENV}"
+
+      - name: Update and install feeds
+        run: |
+          cd openwrt/
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Load B860H config and customizations
+        env:
+          OPENWRT_IP: ${{ inputs.openwrt_ip }}
+          USE_CCACHE: ${{ inputs.use_ccache }}
+          INCLUDE_TAILSCALE: ${{ inputs.include_tailscale }}
+        run: |
+          cp -f config/seed.config openwrt/.config
+          chmod +x config/diy-part2.sh
+          cd openwrt/
+          "${{ github.workspace }}/config/diy-part2.sh" "${OPENWRT_IP}" "${USE_CCACHE}" "${INCLUDE_TAILSCALE}" "${OPENWRT_BRANCH}"
+
+      - name: Resolve config and download sources
+        run: |
+          cd openwrt/
+          make defconfig
+          make download -j8
+          find dl -size -1024c -exec ls -l {} \;
+          find dl -size -1024c -exec rm -f {} \;
+
+      - name: Get OpenWrt commit hash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          source_hash=$(curl -fsSL -m 20 \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "https://api.github.com/repos/openwrt/openwrt/git/ref/heads/${OPENWRT_BRANCH}" |
+            jq -r '.object.sha')
+          [[ -z "${source_hash}" || "${source_hash}" == "null" ]] && source_hash="${{ github.sha }}"
+          echo "source_hash=${source_hash}" >> "${GITHUB_ENV}"
+
+      - name: Cache ccache
+        uses: actions/cache@v5
+        with:
+          path: /builder/openwrt/.ccache
+          key: openwrt-b860h-${{ env.OPENWRT_BRANCH }}-${{ env.source_hash }}
+          restore-keys: |
+            openwrt-b860h-${{ env.OPENWRT_BRANCH }}-
+
+      - name: Compile OpenWrt
+        id: compile
+        run: |
+          cd openwrt/
+          echo "Compiling with $(nproc) threads"
+          make -j$(($(nproc) + 1)) V=s || make -j1 || make -j1 V=s
+          ccache -s 2>/dev/null || true
+          du -sh "$(pwd)/.ccache" 2>/dev/null || true
+          echo "status=success" >> "${GITHUB_OUTPUT}"
+
+      - name: Collect rootfs and reclaim disk space
+        id: clean
+        if: ${{ steps.compile.outputs.status == 'success' && !cancelled() }}
+        run: |
+          cd openwrt/
+          mkdir -p output
+          ls -alh bin/targets/*/*/* || true
+          cp -f bin/targets/*/*/*-generic-rootfs.tar.gz output/
+          cp -f .config output/config
+          ls -A | grep -vE '^(output|\.ccache)$' | xargs rm -rf || true
+          df -hT "${PWD}"
+          echo "status=success" >> "${GITHUB_OUTPUT}"
+
+      - name: Package S905X B860H image with ophub
+        if: ${{ steps.clean.outputs.status == 'success' && !cancelled() }}
+        uses: ophub/amlogic-s9xxx-openwrt@main
+        with:
+          openwrt_path: /builder/openwrt/output/*rootfs.tar.gz
+          openwrt_board: ${{ env.OPENWRT_BOARD }}
+          openwrt_kernel: ${{ inputs.openwrt_kernel }}
+          auto_kernel: ${{ inputs.auto_kernel }}
+          kernel_repo: ${{ env.KERNEL_REPO }}
+          kernel_usage: ${{ env.KERNEL_USAGE }}
+          openwrt_ip: ${{ inputs.openwrt_ip }}
+          openwrt_size: ${{ inputs.openwrt_size }}
+          builder_name: ${{ inputs.builder_name }}
+
+      - name: Upload packaged OpenWrt to Release
+        uses: ophub/upload-to-releases@main
+        if: ${{ env.PACKAGED_STATUS == 'success' && !cancelled() }}
+        with:
+          tag: ${{ env.build_tag }}
+          artifacts: ${{ env.PACKAGED_OUTPUTPATH }}/*
+          allow_updates: true
+          remove_artifacts: false
+          replaces_artifacts: true
+          make_latest: true
+          gh_token: ${{ secrets.GITHUB_TOKEN }}
+          body: |
+            ### OpenWrt for S905X B860H (Source Build)
+            - Source: `openwrt/openwrt` (`${{ inputs.openwrt_branch }}`)
+            - Kernel: `${{ inputs.openwrt_kernel }}` (`${{ env.KERNEL_REPO }}` / `${{ env.KERNEL_USAGE }}`)
+            - Tailscale: `${{ inputs.include_tailscale }}`
+            - Default IP: `${{ inputs.openwrt_ip }}`
+            - Default login: `root` / `password`
+            - Install to eMMC: LuCI -> `System` -> `Amlogic Service` -> `Install OpenWrt`
