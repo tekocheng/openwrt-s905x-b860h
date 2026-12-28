@@ -128,6 +128,7 @@ jobs:
           builder_name: ${{ inputs.builder_name }}
 
       - name: Upload packaged OpenWrt to Release
+        id: upload
         uses: ophub/upload-to-releases@main
         if: ${{ env.PACKAGED_STATUS == 'success' && !cancelled() }}
         with:
@@ -146,3 +147,19 @@ jobs:
             - Default IP: `${{ inputs.openwrt_ip }}`
             - Default login: `root` / (empty password, set on first login)
             - Install to eMMC: LuCI -> `System` -> `Amlogic Service` -> `Install OpenWrt`
+
+      - name: Notify Telegram
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          BUILD_TYPE: ImageBuilder
+          BUILD_TARGET: ${{ inputs.releases_branch }}
+          OPENWRT_KERNEL: ${{ inputs.openwrt_kernel }}
+          INCLUDE_TAILSCALE: ${{ inputs.include_tailscale }}
+          BUILD_STATUS: ${{ job.status }}
+          PACKAGED_STATUS: ${{ env.PACKAGED_STATUS }}
+          UPLOAD_OUTCOME: ${{ steps.upload.outcome }}
+          RELEASE_TAG: ${{ env.build_tag }}
+        run: bash "${{ github.workspace }}/config/notify-telegram.sh"

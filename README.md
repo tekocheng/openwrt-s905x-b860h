@@ -1,6 +1,6 @@
 # openwrt-s905x-b860h
 
-Builds official OpenWrt for the Amlogic S905X B860H (`s905x-b860h`) and packages it with `ophub/amlogic-s9xxx-openwrt@main` and `ophub/kernel` (`stable`). Both workflows use the built-in `GITHUB_TOKEN`, with no extra secrets or fork syncing.
+Builds official OpenWrt for the Amlogic S905X B860H (`s905x-b860h`) and packages it with `ophub/amlogic-s9xxx-openwrt@main` and `ophub/kernel` (`stable`). Both workflows use the built-in `GITHUB_TOKEN` with no fork syncing. Optional Telegram build alerts use two repository secrets.
 
 ## Workflows
 
@@ -21,6 +21,12 @@ gh workflow run build-openwrt-using-imagebuilder.yml -R tekocheng/openwrt-s905x-
   -f openwrt_kernel=6.12.y_6.18.y \
   -f include_tailscale=true
 ```
+
+## Telegram notifications
+
+Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in repository secrets to receive build status messages via `config/notify-telegram.sh` for `success`, `failure`, and `cancelled` runs. Each message includes build type, board, target, kernel, Tailscale setting, run logs link, and the release link after upload succeeds.
+
+When either secret is unset or still uses a `REPLACE_WITH_` placeholder, the step logs a notice and skips sending. If Telegram returns an error, the step logs a warning with `continue-on-error: true`, so a notification error does not fail the build.
 
 ## Defaults and notes
 
