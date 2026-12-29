@@ -96,7 +96,6 @@ echo "Downloading ${amlogic_url}"
 
 # Lean B860H package set synced with config/seed.config (English only; no docker/ddns/frp/samba4/qosify)
 packages=(
-    -dnsmasq dnsmasq-full
     acpid attr base-files bash bc blkid block-mount blockd bsdtar btrfs-progs busybox bzip2
     cgi-io chattr coreutils coreutils-base64 coreutils-nohup coreutils-truncate curl
     dosfstools dumpe2fs e2freefrag e2fsprogs ethtool exfat-mkfs f2fs-tools f2fsck fdisk

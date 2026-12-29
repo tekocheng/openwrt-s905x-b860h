@@ -35,6 +35,7 @@ EXCLUDED_PKGS = {
     "docker",
     "dockerd",
     "docker-compose",
+    "dnsmasq-full",
     "luci-app-attendedsysupgrade",
 }
 
@@ -315,13 +316,8 @@ class TestConfigAndWorkflowContracts(unittest.TestCase):
         self.assertEqual(len(ib_list), len(set(ib_list)), "Duplicate packages in config/imagebuilder.sh")
         ib_pkgs = set(ib_list)
 
-        self.assertIn("-dnsmasq", ib_pkgs)
-        self.assertIn("dnsmasq-full", ib_pkgs)
-
-        # Kernel module packages and dnsmasq build-time sub-options are source-build only.
-        seed_user_pkgs = {
-            p for p in seed_pkgs if not p.startswith(("kmod-", "dnsmasq_full_"))
-        }
+        # Kernel module packages are source-build only (replaced by ophub/kernel during packaging).
+        seed_user_pkgs = {p for p in seed_pkgs if not p.startswith("kmod-")}
         missing_in_ib = sorted(seed_user_pkgs - ib_pkgs)
         self.assertEqual(missing_in_ib, [], f"Missing in imagebuilder.sh: {missing_in_ib}")
         self.assertFalse(seed_pkgs & EXCLUDED_PKGS, f"Excluded pkgs in seed.config: {seed_pkgs & EXCLUDED_PKGS}")
