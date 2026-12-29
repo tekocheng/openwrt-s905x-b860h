@@ -7,7 +7,7 @@ if [[ $# -lt 1 ]]; then
 fi
 
 target_spec="$1"
-include_tailscale="${2:-true}"
+include_tailscale="${2-true}"
 
 if [[ ! "${target_spec}" =~ ^openwrt:(snapshot|[0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
     echo "Invalid target spec: ${target_spec} (expected openwrt:25.12.7, openwrt:24.10.8, or openwrt:snapshot)" >&2

@@ -62,6 +62,47 @@ class TestValidateInputs(unittest.TestCase):
             self.assertNotEqual(self.run_validator("192.168.1.1", size).returncode, 0, msg=f"accepted bad size {size}")
 
 
+class TestImageBuilderScript(unittest.TestCase):
+    def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as td:
+            return subprocess.run(
+                ["bash", str(CONFIG_DIR / "imagebuilder.sh"), *args],
+                cwd=td,
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+
+    def test_rejects_missing_or_invalid_args(self) -> None:
+        self.assertEqual(self._run().returncode, 2)
+        for bad_spec in ("immortalwrt:25.12.7", "openwrt:main", "openwrt:25.12", "25.12.7", "openwrt:25.12.7;id"):
+            res = self._run(bad_spec, "true")
+            self.assertEqual(res.returncode, 2, msg=f"accepted bad target_spec {bad_spec}")
+        for bad_bool in ("yes", "1", "TRUE", ""):
+            res = self._run("openwrt:25.12.7", bad_bool)
+            self.assertEqual(res.returncode, 2, msg=f"accepted bad include_tailscale {bad_bool!r}")
+
+    def test_apk_hash_rename_regex(self) -> None:
+        ib_txt = (CONFIG_DIR / "imagebuilder.sh").read_text(encoding="utf-8")
+        m = re.search(r"sed -E '([^']+)'", ib_txt)
+        self.assertIsNotNone(m, "APK rename sed expression missing in config/imagebuilder.sh")
+        sed_expr = m.group(1)
+
+        def rename(name: str) -> str:
+            res = subprocess.run(
+                ["sed", "-E", sed_expr],
+                input=f"{name}\n",
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            return res.stdout.strip()
+
+        self.assertEqual(rename("pkg-26.12.01.a1b2c3d.apk"), "pkg-26.12.01~a1b2c3d.apk")
+        self.assertEqual(rename("luci-app-amlogic-26.12.2401-r2.apk"), "luci-app-amlogic-26.12.2401-r2.apk")
+
+
 class TestDiyPart2(unittest.TestCase):
     def _make_tree(self, base: Path, *, cfg_gen: str, release: str, with_tailscale_luci: bool) -> Path:
         ow = base / "openwrt"
