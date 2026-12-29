@@ -325,6 +325,7 @@ class TestDispatchTelegram(unittest.TestCase):
             self.assertIn("***", w)
         finally:
             srv.shutdown()
+            srv.server_close()
 
         r = run_case(
             {
