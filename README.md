@@ -4,10 +4,11 @@ Builds official OpenWrt for the Amlogic S905X B860H (`s905x-b860h`) and packages
 
 ## Workflows
 
-- `build-openwrt-system-image.yml` compiles `openwrt/openwrt` (`main`, `openwrt-25.12`, or `openwrt-24.10`) using `config/seed.config` and `config/diy-part2.sh`, with `ccache` enabled by default.
-- `build-openwrt-using-imagebuilder.yml` uses the official `armsr/armv8` ImageBuilder (`25.12.7`, `24.10.8`, or `snapshot`) through `config/imagebuilder.sh`.
+- `build-openwrt-system-image.yml` compiles `openwrt/openwrt` (`main`, `openwrt-25.12`, or `openwrt-24.10`) using `config/seed.config`, `config/ubuntu2404-depends.txt`, and `config/diy-part2.sh`, with `ccache` enabled by default.
+- `build-openwrt-using-imagebuilder.yml` uses the official `armsr/armv8` ImageBuilder (`25.12.7`, `24.10.8`, or `snapshot`) through `config/imagebuilder.sh` with minimal packaging dependencies.
+- `validate.yml` runs on push and pull requests to check bash syntax, `shellcheck`, `actionlint`, and `tests/test_repo.py`.
 
-Both workflows default to dual kernel `6.12.y_6.18.y` (`auto_kernel: true`), LAN IP `192.168.1.1`, partition size `384/1536` MiB, builder signature `cloudpeople` (options: `cloudpeople`, `nazz`, `ophub`), and `include_tailscale: true`. Both include `luci-app-amlogic`, `sqm-scripts` with `luci-app-sqm`, `zram-swap` with `kmod-zram`, `irqbalance` with `luci-app-irqbalance`, and `openssh-sftp-server`. They omit `zh-cn`, `ddns`, `frpc`, `frps`, `samba4`, `qosify`, and `docker`.
+Both workflows default to dual kernel `6.12.y_6.18.y` (`auto_kernel: true`), LAN IP `192.168.1.1`, partition size `384/1536` MiB, builder signature `cloudpeople` (options: `cloudpeople`, `nazz`, `ophub`), and `include_tailscale: true`. Both validate `openwrt_ip` and `openwrt_size` up front with `config/validate-inputs.sh`, package and upload releases via `.github/actions/package-and-upload`, and ship the same user-facing package set: `luci-app-amlogic`, `dnsmasq-full`, `ppp-mod-pppoe`, `sqm-scripts` with `luci-app-sqm`, `zram-swap` with `kmod-zram`, `irqbalance` with `luci-app-irqbalance`, `ttyd` with `luci-app-ttyd`, `luci-app-upnp`, and `openssh-sftp-server`. They omit `zh-cn`, `ddns`, `frpc`, `frps`, `samba4`, `qosify`, `docker`, and `luci-app-attendedsysupgrade`.
 
 ## Run a build
 
@@ -30,8 +31,8 @@ Create a fine-grained PAT with `Actions: Read and write` access to `tekocheng/te
 
 ## Defaults and notes
 
-Source builds set the `root` password to `password`. ImageBuilder builds leave `root` without a password until first login. To install to eMMC, open LuCI and go to `System -> Amlogic Service -> Install OpenWrt`.
+Both Source Build and ImageBuilder leave `root` without a password until first login. To install to eMMC, open LuCI and go to `System -> Amlogic Service -> Install OpenWrt`.
 
 OpenWrt `24.10` does not ship `luci-app-tailscale-community` in its official feed, so both scripts install only the `tailscale` CLI when `24.10` is selected.
 
-When OpenWrt publishes a newer point release, update the `releases_branch` list in `.github/workflows/build-openwrt-using-imagebuilder.yml`. If `ophub/amlogic-s9xxx-openwrt@main` introduces a breaking change, pin the `uses:` line in both workflows to a working commit SHA.
+When OpenWrt publishes a newer point release, update the `releases_branch` list in `.github/workflows/build-openwrt-using-imagebuilder.yml`. External actions, `ophub/luci-app-amlogic`, and `config/ubuntu2404-depends.txt` are pinned to commit SHAs; update those pins deliberately when upgrading.

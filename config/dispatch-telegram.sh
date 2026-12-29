@@ -51,33 +51,31 @@ if [[ "${build_status}" == "success" ]]; then
 fi
 
 payload="$(
-    REF="${tg_ref}" \
-    P_BUILD_TYPE="${BUILD_TYPE:-Source Build}" \
-    P_BOARD="${OPENWRT_BOARD:-s905x-b860h}" \
-    P_TARGET="${BUILD_TARGET:-unknown}" \
-    P_KERNEL="${OPENWRT_KERNEL:-unknown}" \
-    P_TAILSCALE="${INCLUDE_TAILSCALE:-unknown}" \
-    P_STATUS="${dispatch_status}" \
-    P_RELEASE_TAG="${dispatch_tag}" \
-    P_REPO="${GITHUB_REPOSITORY:-}" \
-    P_RUN_ID="${GITHUB_RUN_ID:-}" \
-    python3 -c '
-import json, os
-print(json.dumps({
-    "ref": os.environ["REF"],
-    "inputs": {
-        "build_type": os.environ["P_BUILD_TYPE"],
-        "board": os.environ["P_BOARD"],
-        "target": os.environ["P_TARGET"],
-        "kernel": os.environ["P_KERNEL"],
-        "include_tailscale": os.environ["P_TAILSCALE"],
-        "status": os.environ["P_STATUS"],
-        "release_tag": os.environ["P_RELEASE_TAG"],
-        "repo": os.environ["P_REPO"],
-        "run_id": os.environ["P_RUN_ID"],
-    },
-}))
-'
+    jq -n \
+        --arg ref "${tg_ref}" \
+        --arg build_type "${BUILD_TYPE:-Source Build}" \
+        --arg board "${OPENWRT_BOARD:-s905x-b860h}" \
+        --arg target "${BUILD_TARGET:-unknown}" \
+        --arg kernel "${OPENWRT_KERNEL:-unknown}" \
+        --arg include_tailscale "${INCLUDE_TAILSCALE:-unknown}" \
+        --arg status "${dispatch_status}" \
+        --arg release_tag "${dispatch_tag}" \
+        --arg repo "${GITHUB_REPOSITORY:-}" \
+        --arg run_id "${GITHUB_RUN_ID:-}" \
+        '{
+            ref: $ref,
+            inputs: {
+                build_type: $build_type,
+                board: $board,
+                target: $target,
+                kernel: $kernel,
+                include_tailscale: $include_tailscale,
+                status: $status,
+                release_tag: $release_tag,
+                repo: $repo,
+                run_id: $run_id
+            }
+        }'
 )"
 
 resp_file="$(mktemp "${TMPDIR:-/tmp}/tg-dispatch-resp.XXXXXX")"

@@ -26,24 +26,34 @@ set_config() {
     printf '%s\n' "${line}" >>.config
 }
 
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+amlogic_ref="${AMLOGIC_REF:-27eb5fe501e1607b7725aa6ffe38fb9597a92b1f}"
+
 # Override default LAN IP when a valid non-default IPv4 address is passed
 default_ip="192.168.1.1"
-ip_regex="^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$"
-if [[ -n "${openwrt_ip}" && "${openwrt_ip}" != "${default_ip}" ]]; then
-    if [[ "${openwrt_ip}" =~ ${ip_regex} ]]; then
-        echo "Modify default IP address to: ${openwrt_ip}"
-        sed -i "/lan) ipad=\${ipaddr:-/s/\${ipaddr:-\"[^\"]*\"}/\${ipaddr:-\"${openwrt_ip}\"}/" package/base-files/*/bin/config_generate
-    else
-        echo "Invalid IPv4 address: ${openwrt_ip}" >&2
-        exit 2
-    fi
+"${script_dir}/validate-inputs.sh" "${openwrt_ip}"
+if [[ "${openwrt_ip}" != "${default_ip}" ]]; then
+    echo "Modify default IP address to: ${openwrt_ip}"
+    for cfg_gen in package/base-files/*/bin/config_generate; do
+        [[ -f "${cfg_gen}" ]] || continue
+        sed -i "/lan) ipad=\${ipaddr:-/s/\${ipaddr:-\"[^\"]*\"}/\${ipaddr:-\"${openwrt_ip}\"}/" "${cfg_gen}"
+    done
+    grep -rqF "ipaddr:-\"${openwrt_ip}\"" package/base-files/*/bin/config_generate || {
+        echo "Failed to update default LAN IP in config_generate (upstream format changed)." >&2
+        exit 1
+    }
 fi
 
-# Set default root password to 'password'
-sed -i 's/root:::0:99999:7:::/root:$1$V4UetPzk$CYXluq4wUazHjmCDBCqXF.::0:99999:7:::/g' package/base-files/files/etc/shadow
-
-# Append OpenWrt source metadata to /etc/openwrt_release
+# Append OpenWrt source metadata to /etc/openwrt_release (leave root password empty until first login)
 release_file="package/base-files/files/etc/openwrt_release"
+[[ -f "${release_file}" ]] || {
+    echo "Missing ${release_file}" >&2
+    exit 1
+}
+grep -q "^DISTRIB_REVISION='" "${release_file}" || {
+    echo "Missing DISTRIB_REVISION entry in ${release_file} (upstream format changed)." >&2
+    exit 1
+}
 sed -i "s|DISTRIB_REVISION='.*'|DISTRIB_REVISION='R$(date +%Y.%m.%d)'|g" "${release_file}"
 {
     echo "DISTRIB_SOURCEREPO='github.com/openwrt/openwrt'"
@@ -76,6 +86,10 @@ else
     set_config "CONFIG_PACKAGE_luci-app-tailscale-community" "# CONFIG_PACKAGE_luci-app-tailscale-community is not set"
 fi
 
-# Add ophub/luci-app-amlogic (JavaScript version)
+# Add ophub/luci-app-amlogic (JavaScript version, pinned commit SHA)
 rm -rf package/luci-app-amlogic
-git clone --depth=1 -b main https://github.com/ophub/luci-app-amlogic.git package/luci-app-amlogic
+mkdir -p package/luci-app-amlogic
+git -C package/luci-app-amlogic init -q
+git -C package/luci-app-amlogic remote add origin https://github.com/ophub/luci-app-amlogic.git
+git -C package/luci-app-amlogic fetch -q --depth=1 origin "${amlogic_ref}"
+git -C package/luci-app-amlogic checkout -q --detach FETCH_HEAD

@@ -1,0 +1,88 @@
+name: Package and Upload OpenWrt B860H
+description: Package an armsr/armv8 rootfs.tar.gz with ophub/amlogic-s9xxx-openwrt and upload to GitHub Releases.
+
+inputs:
+  openwrt_path:
+    description: Path to rootfs.tar.gz
+    required: true
+  openwrt_board:
+    description: Target board name
+    required: true
+  openwrt_kernel:
+    description: Kernel selector from ophub/kernel
+    required: true
+  auto_kernel:
+    description: Auto use latest kernel patch version
+    required: true
+  kernel_repo:
+    description: Kernel GitHub repository
+    required: true
+  kernel_usage:
+    description: Kernel usage channel
+    required: true
+  openwrt_ip:
+    description: Default LAN IPv4 address
+    required: true
+  openwrt_size:
+    description: Boot/rootfs size in MiB
+    required: true
+  builder_name:
+    description: Builder signature
+    required: true
+  release_tag:
+    description: GitHub Release tag
+    required: true
+  build_label:
+    description: Human label for release notes header
+    required: true
+  source_line:
+    description: Markdown bullet describing the OpenWrt source
+    required: true
+  include_tailscale:
+    description: Tailscale flag for release notes
+    required: true
+  github_token:
+    description: Token for uploading GitHub Releases
+    required: true
+
+outputs:
+  upload_outcome:
+    description: Outcome of the release upload step
+    value: ${{ steps.upload.outcome }}
+
+runs:
+  using: composite
+  steps:
+    - name: Package S905X B860H image with ophub
+      uses: ophub/amlogic-s9xxx-openwrt@d3c2afacc1a1db1beb46bede8e3c6d71b101076f # main
+      with:
+        openwrt_path: ${{ inputs.openwrt_path }}
+        openwrt_board: ${{ inputs.openwrt_board }}
+        openwrt_kernel: ${{ inputs.openwrt_kernel }}
+        auto_kernel: ${{ inputs.auto_kernel }}
+        kernel_repo: ${{ inputs.kernel_repo }}
+        kernel_usage: ${{ inputs.kernel_usage }}
+        openwrt_ip: ${{ inputs.openwrt_ip }}
+        openwrt_size: ${{ inputs.openwrt_size }}
+        builder_name: ${{ inputs.builder_name }}
+
+    - name: Upload packaged OpenWrt to Release
+      id: upload
+      if: ${{ env.PACKAGED_STATUS == 'success' && !cancelled() }}
+      uses: ophub/upload-to-releases@5876d3e0ff494ea16bea0146d795107c531d662d # main
+      with:
+        tag: ${{ inputs.release_tag }}
+        artifacts: ${{ env.PACKAGED_OUTPUTPATH }}/*
+        allow_updates: true
+        remove_artifacts: false
+        replaces_artifacts: true
+        make_latest: true
+        gh_token: ${{ inputs.github_token }}
+        body: |
+          ### OpenWrt for S905X B860H (${{ inputs.build_label }})
+          - ${{ inputs.source_line }}
+          - Kernel: `${{ inputs.openwrt_kernel }}` (`${{ inputs.kernel_repo }}` / `${{ inputs.kernel_usage }}`)
+          - Tailscale: `${{ inputs.include_tailscale }}`
+          - Default IP: `${{ inputs.openwrt_ip }}`
+          - Default login: `root` / (empty password, set on first login)
+          - Install to eMMC: LuCI -> `System` -> `Amlogic Service` -> `Install OpenWrt`

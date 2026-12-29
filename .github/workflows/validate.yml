@@ -1,0 +1,46 @@
+name: Validate
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate scripts, configs, tests, and workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Check bash syntax and shellcheck
+        run: |
+          set -euo pipefail
+          bash -n config/*.sh
+          shellcheck config/*.sh
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Lint GitHub Actions workflows with actionlint
+        run: |
+          set -euo pipefail
+          version="1.7.12"
+          sha256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          archive="${RUNNER_TEMP:-/tmp}/actionlint_${version}_linux_amd64.tar.gz"
+          bindir="${RUNNER_TEMP:-/tmp}/actionlint-bin"
+          mkdir -p "${bindir}"
+          curl -fsSL --retry 3 --retry-all-errors \
+            -o "${archive}" \
+            "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "${sha256}" "${archive}" | sha256sum -c -
+          tar -xzf "${archive}" -C "${bindir}" actionlint
+          "${bindir}/actionlint" -shellcheck=""

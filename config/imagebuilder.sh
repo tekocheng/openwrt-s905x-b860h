@@ -94,24 +94,25 @@ echo "Downloading ${amlogic_url}"
     fi
 )
 
-# Lean B860H package set (English only; no docker/ddns/frp/samba4/qosify)
+# Lean B860H package set synced with config/seed.config (English only; no docker/ddns/frp/samba4/qosify)
 packages=(
+    -dnsmasq dnsmasq-full
     acpid attr base-files bash bc blkid block-mount blockd bsdtar btrfs-progs busybox bzip2
-    cgi-io chattr comgt comgt-ncm coremark coreutils coreutils-base64 coreutils-nohup
-    coreutils-truncate curl dosfstools dumpe2fs e2freefrag e2fsprogs ethtool exfat-mkfs
-    f2fs-tools f2fsck fdisk gawk getopt gzip hostapd-common iconv irqbalance iw iwinfo jq
-    jshn kmod-brcmfmac kmod-brcmutil kmod-cfg80211 kmod-mac80211 kmod-zram libjson-script
-    liblucihttp liblucihttp-lua losetup lsattr lsblk lscpu mkf2fs mount-utils
+    cgi-io chattr coreutils coreutils-base64 coreutils-nohup coreutils-truncate curl
+    dosfstools dumpe2fs e2freefrag e2fsprogs ethtool exfat-mkfs f2fs-tools f2fsck fdisk
+    gawk getopt gzip hostapd-common iconv irqbalance iw iwinfo jq jshn
+    kmod-brcmfmac kmod-brcmutil kmod-cfg80211 kmod-mac80211 kmod-zram
+    libjson-script liblucihttp liblucihttp-lua losetup lsattr lsblk lscpu mkf2fs mount-utils
     openssh-sftp-server openssl-util parted perl-http-date perlbase-file perlbase-getopt
-    perlbase-time perlbase-utf8 pigz ppp ppp-mod-pppoe pv rename resize2fs sqm-scripts tar
-    ttyd tune2fs uclient-fetch uhttpd uhttpd-mod-ubus unzip uqmi usb-modeswitch uuidgen
-    wget-ssl whereis which wpad-mesh-openssl wwan xfs-fsck xfs-mkfs xz xz-utils ziptool
+    perlbase-time perlbase-utf8 pigz ppp ppp-mod-pppoe pv resize2fs sqm-scripts tar
+    ttyd tune2fs uclient-fetch uhttpd uhttpd-mod-ubus unzip uuidgen wget-ssl which
+    wireless-tools wpad-mesh-openssl xfs-fsck xfs-mkfs xz xz-utils ziptool
     zoneinfo-asia zoneinfo-core zram-swap zstd
     luci luci-base luci-compat luci-lib-base luci-lib-ip luci-lib-ipkg luci-lib-jsonc
     luci-lib-nixio luci-mod-admin-full luci-mod-network luci-mod-status luci-mod-system
-    luci-proto-3g luci-proto-ipip luci-proto-ipv6 luci-proto-ncm luci-proto-openconnect
-    luci-proto-ppp luci-proto-qmi luci-proto-relay
-    luci-app-amlogic luci-app-irqbalance luci-app-sqm
+    luci-proto-ipv6 luci-proto-ppp
+    luci-app-amlogic luci-app-firewall luci-app-irqbalance luci-app-package-manager
+    luci-app-sqm luci-app-ttyd luci-app-upnp
 )
 
 if [[ "${is_apk}" == "false" ]]; then
