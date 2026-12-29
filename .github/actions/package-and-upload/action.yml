@@ -25,7 +25,8 @@ inputs:
     required: true
   openwrt_size:
     description: Boot/rootfs size in MiB
-    required: true
+    required: false
+    default: ""
   builder_name:
     description: Builder signature
     required: true

@@ -350,6 +350,12 @@ class TestConfigAndWorkflowContracts(unittest.TestCase):
         ib_wf = (WORKFLOWS_DIR / "build-openwrt-using-imagebuilder.yml").read_text(encoding="utf-8")
         self.assertNotIn("docker rmi", ib_wf)
         self.assertNotIn("ubuntu2404-depends.txt", ib_wf)
+        pkg_action = (ACTIONS_DIR / "package-and-upload" / "action.yml").read_text(encoding="utf-8")
+        self.assertRegex(
+            pkg_action,
+            r"(?ms)^  openwrt_size:\n(?:    [^\n]+\n)*?    required:\s*false\b",
+            "openwrt_size in package-and-upload/action.yml must allow empty string",
+        )
 
 
 if __name__ == "__main__":
