@@ -65,6 +65,8 @@ sed -i "s|DISTRIB_REVISION='.*'|DISTRIB_REVISION='R$(date +%Y.%m.%d)'|g" "${rele
 if [[ "${use_ccache}" == "true" ]]; then
     set_config "CONFIG_DEVEL" "CONFIG_DEVEL=y"
     set_config "CONFIG_CCACHE" "CONFIG_CCACHE=y"
+    # Literal Make variable $(TOPDIR) must not expand in bash.
+    # shellcheck disable=SC2016
     set_config "CONFIG_CCACHE_DIR" 'CONFIG_CCACHE_DIR="$(TOPDIR)/.ccache"'
 else
     set_config "CONFIG_DEVEL" "# CONFIG_DEVEL is not set"
