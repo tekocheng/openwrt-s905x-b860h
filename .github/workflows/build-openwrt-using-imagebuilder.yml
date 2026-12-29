@@ -64,8 +64,6 @@ on:
 env:
   TZ: Etc/UTC
   OPENWRT_BOARD: s905x-b860h
-  KERNEL_REPO: ophub/kernel
-  KERNEL_USAGE: stable
 
 concurrency:
   group: build-imagebuilder-${{ inputs.releases_branch }}
@@ -119,11 +117,8 @@ jobs:
         uses: ./.github/actions/package-and-upload
         with:
           openwrt_path: output/*rootfs.tar.gz
-          openwrt_board: ${{ env.OPENWRT_BOARD }}
           openwrt_kernel: ${{ inputs.openwrt_kernel }}
           auto_kernel: ${{ inputs.auto_kernel }}
-          kernel_repo: ${{ env.KERNEL_REPO }}
-          kernel_usage: ${{ env.KERNEL_USAGE }}
           openwrt_ip: ${{ inputs.openwrt_ip }}
           openwrt_size: ${{ inputs.openwrt_size }}
           builder_name: ${{ inputs.builder_name }}

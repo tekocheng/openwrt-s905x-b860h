@@ -7,7 +7,8 @@ inputs:
     required: true
   openwrt_board:
     description: Target board name
-    required: true
+    required: false
+    default: "s905x-b860h"
   openwrt_kernel:
     description: Kernel selector from ophub/kernel
     required: true
@@ -16,10 +17,12 @@ inputs:
     required: true
   kernel_repo:
     description: Kernel GitHub repository
-    required: true
+    required: false
+    default: "ophub/kernel"
   kernel_usage:
     description: Kernel usage channel
-    required: true
+    required: false
+    default: "stable"
   openwrt_ip:
     description: Default LAN IPv4 address
     required: true
