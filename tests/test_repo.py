@@ -51,13 +51,14 @@ class TestValidateInputs(unittest.TestCase):
 
     def test_valid_inputs(self) -> None:
         self.assertEqual(self.run_validator("192.168.1.1").returncode, 0)
+        self.assertEqual(self.run_validator("192.168.1.1", "").returncode, 0)
         self.assertEqual(self.run_validator("10.0.0.1", "384/1536").returncode, 0)
         self.assertEqual(self.run_validator("192.168.100.254", "64/256").returncode, 0)
 
     def test_rejects_bad_ip_and_size(self) -> None:
         for ip in ("0.0.0.0", "255.255.255.255", "192.168.01.1", "999.1.1.1", "192.168.1"):
             self.assertNotEqual(self.run_validator(ip).returncode, 0, msg=f"accepted bad IP {ip}")
-        for size in ("384", "384/abc", "16/1536", "384/128", "0/0", "384/1536/1"):
+        for size in ("384", "384/abc", "16/1536", "384/128", "0/0", "0384/1536", "0800/1536", "384/01536", "384/1536/1"):
             self.assertNotEqual(self.run_validator("192.168.1.1", size).returncode, 0, msg=f"accepted bad size {size}")
 
 

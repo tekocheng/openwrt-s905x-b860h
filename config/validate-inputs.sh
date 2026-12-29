@@ -17,8 +17,8 @@ if [[ ! "${openwrt_ip}" =~ ${ip_regex} || "${openwrt_ip}" == "0.0.0.0" || "${ope
 fi
 
 if [[ -n "${openwrt_size}" ]]; then
-    if [[ ! "${openwrt_size}" =~ ^([0-9]+)/([0-9]+)$ ]]; then
-        echo "Invalid openwrt_size: ${openwrt_size} (expected boot/rootfs MiB, e.g. 384/1536)" >&2
+    if [[ ! "${openwrt_size}" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]]; then
+        echo "Invalid openwrt_size: ${openwrt_size} (expected boot/rootfs MiB without leading zeros, e.g. 384/1536)" >&2
         exit 2
     fi
     boot_mib="${BASH_REMATCH[1]}"
