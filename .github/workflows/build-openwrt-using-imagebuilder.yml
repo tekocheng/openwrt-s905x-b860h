@@ -96,8 +96,8 @@ jobs:
         run: |
           sudo apt-get -y update
           sudo apt-get -y install --no-install-recommends \
-            bsdextrautils btrfs-progs curl dosfstools e2fsprogs gawk gzip jq \
-            make parted pigz rsync tar uuid-runtime xz-utils zstd
+            bsdextrautils btrfs-progs curl dosfstools e2fsprogs file gawk gzip jq \
+            make openssl parted pigz rsync tar uuid-runtime xz-utils zstd
           sudo timedatectl set-timezone "${TZ:-Etc/UTC}"
           date -u
 
